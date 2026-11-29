@@ -5,6 +5,10 @@
 # Environment variables:
 #   KAGE_INSTALL_DIR - Installation directory (default: ~/.local/bin or /usr/local/bin)
 #   KAGE_VERSION     - Specific version to install (default: latest)
+#   KAGE_REQUIRE_SIGNATURE=1 - Fail unless cosign verifies the release signature
+#
+# The archive is checked against the release's checksums.txt and, when cosign is installed, against its Sigstore
+# signature from the release workflow (both from releases after v0.1.4 on).
 
 set -e
 
@@ -81,6 +85,57 @@ download() {
     fi
 }
 
+# Compare the archive with the release's checksums.txt. This catches a broken download; it does not show who
+# published the file, because whoever can replace a release asset can replace checksums.txt too.
+verify_checksum() {
+    file="$1"; name="$2"; base="$3"
+    if ! download "${base}/checksums.txt" "${file}.sums" 2>/dev/null; then
+        warn "No checksums.txt for this release, skipping the checksum check"
+        return 0
+    fi
+    expected=$(awk -v a="$name" '$2 == a {print $1}' "${file}.sums")
+    rm -f "${file}.sums"
+    if [ -z "$expected" ]; then
+        warn "No checksum for $name, skipping the checksum check"
+        return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$file" | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "$file" | awk '{print $1}')
+    else
+        warn "No sha256sum or shasum found, skipping the checksum check"
+        return 0
+    fi
+    [ "$expected" = "$actual" ] || error "Checksum mismatch for $name"
+    info "Checksum OK"
+}
+
+# Check the Sigstore signature that the release workflow attaches to each archive. A valid signature shows the
+# archive was built and signed by .github/workflows/release.yml in this repository at a release tag.
+SIGNER_IDENTITY_REGEXP="^https://github\\.com/${REPO}/\\.github/workflows/release\\.yml@refs/(tags|heads)/"
+SIGNER_ISSUER="https://token.actions.githubusercontent.com"
+
+verify_signature() {
+    file="$1"; url="$2"
+    if ! command -v cosign >/dev/null 2>&1; then
+        [ "${KAGE_REQUIRE_SIGNATURE:-0}" = "1" ] && error "cosign is required to verify the signature (KAGE_REQUIRE_SIGNATURE=1) but was not found"
+        info "cosign not found; skipping the signature check (install cosign to verify releases)"
+        return 0
+    fi
+    if ! download "${url}.bundle" "${file}.bundle" 2>/dev/null; then
+        [ "${KAGE_REQUIRE_SIGNATURE:-0}" = "1" ] && error "No signature bundle for this release (KAGE_REQUIRE_SIGNATURE=1)"
+        warn "This release has no signature bundle (releases before signing began), skipping"
+        return 0
+    fi
+    cosign verify-blob --bundle "${file}.bundle" \
+        --certificate-identity-regexp "$SIGNER_IDENTITY_REGEXP" \
+        --certificate-oidc-issuer "$SIGNER_ISSUER" \
+        "$file" >/dev/null 2>&1 \
+        || error "Signature verification failed: the archive was not signed by the ${REPO} release workflow"
+    success "Signature verified (signed by the ${REPO} release workflow)"
+}
+
 # Determine install directory
 get_install_dir() {
     if [ -n "$KAGE_INSTALL_DIR" ]; then
@@ -144,6 +199,8 @@ main() {
 
     info "Downloading from $DOWNLOAD_URL"
     download "$DOWNLOAD_URL" "$TMP_DIR/$ARCHIVE_NAME"
+    verify_checksum "$TMP_DIR/$ARCHIVE_NAME" "$ARCHIVE_NAME" "https://github.com/${REPO}/releases/download/${VERSION}"
+    verify_signature "$TMP_DIR/$ARCHIVE_NAME" "$DOWNLOAD_URL"
 
     # Extract
     info "Extracting..."

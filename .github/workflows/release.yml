@@ -256,6 +256,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write  # keyless cosign signing (Sigstore OIDC)
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -279,7 +280,18 @@ jobs:
           mkdir -p release
           # Move only the tar.gz files (not the raw binaries)
           find artifacts -name "*.tar.gz" -exec mv {} release/ \;
+          (cd release && sha256sum *.tar.gz > checksums.txt)
           ls -la release/
+
+      # Each archive gets a Sigstore bundle; install.sh checks it when cosign is installed.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign release archives
+        run: |
+          for f in release/*.tar.gz; do
+            cosign sign-blob --yes "$f" --bundle "$f.bundle"
+          done
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
