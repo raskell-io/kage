@@ -1,10 +1,10 @@
 <div align="center">
 
-<h1 align="center">
-  <img src=".github/static/kage-mascot.png" alt="kage mascot" width="96" />
-  <br>
-  Kage (影)
-</h1>
+<p align="center">
+  <a href="https://kage.raskell.io">
+    <img src=".github/assets/banner.png" alt="Kage, an agent orchestrator: Agents that work while you are away." width="100%">
+  </a>
+</p>
 
 <p align="center">
   <em>A local-first agentic work orchestrator.</em><br>
@@ -28,7 +28,7 @@
 
 <p align="center">
   <a href="https://kage.raskell.io/docs">Documentation</a> •
-  <a href="https://github.com/raskell-io/kage/discussions">Discussions</a> •
+  <a href="https://github.com/raskell-io/kage/issues">Issues</a> •
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
