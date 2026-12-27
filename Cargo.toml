@@ -6,7 +6,7 @@ rust-version = "1.75"
 authors = ["Raskell <hello@raskell.io>"]
 description = "Shadow agents for autonomous code work - a local-first agentic work orchestrator"
 repository = "https://github.com/raskell-io/kage"
-license = "MIT"
+license = "Apache-2.0"
 keywords = ["cli", "ai", "agents", "claude", "orchestrator"]
 categories = ["command-line-utilities", "development-tools"]
 
